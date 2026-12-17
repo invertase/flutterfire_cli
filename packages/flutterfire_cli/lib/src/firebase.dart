@@ -27,20 +27,13 @@ import 'common/strings.dart';
 import 'common/utils.dart';
 import 'firebase/firebase_app.dart';
 import 'firebase/firebase_project.dart';
+import 'firebase_cli_probe.dart';
 
-/// Simple check to verify Firebase Tools CLI is installed.
-bool? _existsCache;
-Future<bool> exists() async {
-  if (_existsCache != null) {
-    return _existsCache!;
-  }
-  final process = await Process.run(
-    'firebase',
-    ['--version'],
-    runInShell: true,
-  );
-  return _existsCache = process.exitCode == 0;
-}
+/// Whether the Firebase CLI can be started.
+///
+/// `flutterfire configure` and `flutterfire reconfigure` both go through
+/// [runFirebaseCommand], which calls this before any other `firebase` command.
+Future<bool> exists() => firebaseCliProbe.exists();
 
 /// Tries to read the default Firebase project id from the
 /// .firbaserc file at the root of the dart project if it exists.
@@ -76,7 +69,7 @@ Future<Map<String, dynamic>> runFirebaseCommand(
   if (!cliExists) {
     throw FirebaseCommandException(
       '--version',
-      logMissingFirebaseCli,
+      firebaseCliProbe.failure ?? logMissingFirebaseCli,
     );
   }
   final workingDirectoryPath = Directory.current.path;
@@ -89,15 +82,13 @@ Future<Map<String, dynamic>> runFirebaseCommand(
 
   ProcessResult process;
   try {
-    process = await Process.run(
-      'firebase',
+    process = await firebaseCliProbe.runFirebase(
       execArgs,
       workingDirectory: workingDirectoryPath,
       environment: {
         if (serviceAccount != null)
           'GOOGLE_APPLICATION_CREDENTIALS': serviceAccount,
       },
-      runInShell: true,
     );
   } catch (e) {
     if (debugMode) {
